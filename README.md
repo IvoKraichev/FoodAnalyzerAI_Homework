@@ -7,8 +7,8 @@
 
 ## Функционалност
 - Качване на снимка с хранителни продукти (JPEG, PNG, WEBP) през уеб интерфейс с **Bootstrap 5** и **jQuery**.
-- Синхронна (`POST /api/analyze`) и асинхронна (`POST /api/analyze-async`) интеграция с **Google Gemini Multimodal API** (`gemini-2.5-flash` по подразбиране).
-- Конфигуриран `GEMINI_API_KEY` директно в `app/config.py` (с възможност и за презаписване чрез променлива на средата).
+- Синхронна (`POST /api/analyze`) и асинхронна (`POST /api/analyze-async`) интеграция с **Google Gemini Multimodal API** (`gemini-3.5-flash-lite` по подразбиране).
+- Конфигуриран `GEMINI_API_KEY`, запазен в променлива на средата.
 - Гарантиран структуриран JSON отговор (`responseSchema`), съдържащ за всяка разпозната съставка:
   - `name` — име на съставката;
   - `estimated_grams` — приблизително количество грамаж (g);
