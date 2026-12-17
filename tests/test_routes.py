@@ -60,7 +60,7 @@ def test_post_analyze_sync_returns_expected_json(sample_png_bytes: bytes):
             "/api/analyze",
             data={
                 "image": (io.BytesIO(sample_png_bytes), "meal.png"),
-                "model": "gemini-2.5-flash",
+                "model": "gemini-3.5-flash-lite",
             },
             content_type="multipart/form-data",
         )
@@ -85,14 +85,14 @@ def test_post_analyze_async_returns_expected_json(sample_jpeg_bytes: bytes):
             "/api/analyze-async",
             data={
                 "image": (io.BytesIO(sample_jpeg_bytes), "meal.jpg"),
-                "model": "gemini-2.0-flash",
+                "model": "gemini-4-hydrogen",
             },
             content_type="multipart/form-data",
         )
         assert resp.status_code == 200
         body = resp.get_json()
         assert body["execution_mode"] == "async"
-        assert body["model_used"] == "gemini-2.0-flash"
+        assert body["model_used"] == "gemini-4-hydrogen"
         assert body["totals"]["estimated_grams"] == 260.0
 
 

@@ -43,7 +43,7 @@ def test_sync_gemini_client_success(test_settings: AppConfig, sample_png_bytes: 
     prepared = validate_and_prepare_image(sample_png_bytes)
     result = client.analyze_image_sync(prepared, model_name="gemini-3.5-flash-lite")
 
-    assert "models/gemini-2.5-flash:generateContent" in captured["url"]
+    assert "models/gemini-3.5-flash-lite:generateContent" in captured["url"]
     assert captured["api_key"] == "TEST_KEY_FOR_UNIT_TESTS"
     assert captured["body"]["generationConfig"]["responseMimeType"] == "application/json"
     assert result.execution_mode == "sync"
@@ -53,7 +53,7 @@ def test_sync_gemini_client_success(test_settings: AppConfig, sample_png_bytes: 
 
 def test_async_gemini_client_success(test_settings: AppConfig, sample_png_bytes: bytes):
     async def async_handler(request: httpx.Request) -> httpx.Response:
-        assert "models/gemini-2.5-pro:generateContent" in str(request.url)
+        assert "models/gemini-3.8-flash:generateContent" in str(request.url)
         return httpx.Response(200, json=_build_gemini_envelope(SAMPLE_MODEL_JSON))
 
     client = GeminiNutritionClient(
@@ -61,10 +61,10 @@ def test_async_gemini_client_success(test_settings: AppConfig, sample_png_bytes:
     )
     prepared = validate_and_prepare_image(sample_png_bytes)
     result = asyncio.run(
-        client.analyze_image_async(prepared, model_name="gemini-2.5-pro")
+        client.analyze_image_async(prepared, model_name="gemini-3.8-flash")
     )
     assert result.execution_mode == "async"
-    assert result.model_used == "gemini-2.5-pro"
+    assert result.model_used == "gemini-3.8-flash"
     assert result.totals.estimated_grams == 260.0
 
 
