@@ -12,6 +12,11 @@ from .image_utils import PreparedImage
 from .prompts import SYSTEM_INSTRUCTION, USER_PROMPT_TEMPLATE, get_response_json_schema
 from .schemas import NutritionAnalysisResult, SchemaValidationError, parse_nutrition_response
 
+from collections import OrderedDict
+from copy import deepcopy
+from threading import Lock
+from time import monotonic
+
 
 class GeminiServiceError(RuntimeError):
     """Грешка при комуникация с облачния Gemini ИИ модел."""
@@ -36,6 +41,13 @@ class GeminiNutritionClient:
         self.config = config
         self._sync_transport = sync_transport
         self._async_transport = async_transport
+        self._analysis_cache: OrderedDict[
+            tuple[str, str],
+            tuple[float, NutritionAnalysisResult],
+        ] = OrderedDict()
+        self._cache_lock = Lock()
+        self._cache_ttl_seconds = 15 * 60
+        self._cache_max_entries = 128
 
     def build_endpoint_url(self, model_name: str) -> str:
         """Конструира REST URL адреса за generateContent спрямо избрания модел."""
@@ -106,6 +118,15 @@ class GeminiNutritionClient:
     ) -> NutritionAnalysisResult:
         """Синхронен мултимодален анализ на хранителни продукти чрез httpx.Client."""
         resolved_model = self.config.resolve_model(model_name)
+
+        cached_result = self._get_cached_result(
+            image.sha256,
+            resolved_model,
+            execution_mode="sync",
+        )
+        if cached_result is not None:
+            return cached_result
+
         url = self.build_endpoint_url(resolved_model)
         payload = self.build_request_payload(image)
         headers = self._headers()
@@ -125,7 +146,13 @@ class GeminiNutritionClient:
                 f"Мрежова грешка при връзка с Gemini API: {exc}", status_code=502
             ) from exc
 
-        return self._process_http_response(response, resolved_model, execution_mode="sync")
+        result = self._process_http_response(
+            response,
+            resolved_model,
+            execution_mode="sync",
+        )
+        self._store_cached_result(image.sha256, resolved_model, result)
+        return result
 
     async def analyze_image_async(
         self,
@@ -134,6 +161,15 @@ class GeminiNutritionClient:
     ) -> NutritionAnalysisResult:
         """Асинхронен мултимодален анализ на хранителни продукти чрез httpx.AsyncClient."""
         resolved_model = self.config.resolve_model(model_name)
+
+        cached_result = self._get_cached_result(
+            image.sha256,
+            resolved_model,
+            execution_mode="async",
+        )
+        if cached_result is not None:
+            return cached_result
+
         url = self.build_endpoint_url(resolved_model)
         payload = self.build_request_payload(image)
         headers = self._headers()
@@ -154,7 +190,13 @@ class GeminiNutritionClient:
                 status_code=502,
             ) from exc
 
-        return self._process_http_response(response, resolved_model, execution_mode="async")
+        result = self._process_http_response(
+            response,
+            resolved_model,
+            execution_mode="async",
+        )
+        self._store_cached_result(image.sha256, resolved_model, result)
+        return result
 
     def _process_http_response(
         self,
@@ -195,3 +237,59 @@ class GeminiNutritionClient:
                 f"Моделът върна данни извън очакваната схема: {exc}",
                 status_code=502,
             ) from exc
+
+
+    def _get_cached_result(
+        self,
+        image_sha256: str,
+        model_name: str,
+        execution_mode: str,
+    ) -> Optional[NutritionAnalysisResult]:
+        key = (image_sha256, model_name)
+        now = monotonic()
+
+        with self._cache_lock:
+            entry = self._analysis_cache.get(key)
+            if entry is None:
+                return None
+
+            expires_at, cached_result = entry
+            if expires_at <= now:
+                del self._analysis_cache[key]
+                return None
+
+            self._analysis_cache.move_to_end(key)
+            result = deepcopy(cached_result)
+
+        # Резултатът се преизползва, но execution_mode трябва да отговаря
+        # на текущата заявка, която може да е sync или async
+        result.execution_mode = execution_mode
+        return result
+
+
+    def _store_cached_result(
+        self,
+        image_sha256: str,
+        model_name: str,
+        result: NutritionAnalysisResult,
+    ) -> None:
+        key = (image_sha256, model_name)
+        now = monotonic()
+
+        with self._cache_lock:
+            expired_keys = [
+                cached_key
+                for cached_key, (expires_at, _) in self._analysis_cache.items()
+                if expires_at <= now
+            ]
+            for cached_key in expired_keys:
+                del self._analysis_cache[cached_key]
+
+            self._analysis_cache[key] = (
+                now + self._cache_ttl_seconds,
+                deepcopy(result),
+            )
+            self._analysis_cache.move_to_end(key)
+
+            while len(self._analysis_cache) > self._cache_max_entries:
+                self._analysis_cache.popitem(last=False)

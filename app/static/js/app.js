@@ -117,6 +117,55 @@ $(function () {
             });
     });
 
+    function updateMacroCaloriesProgress(totals) {
+        const proteins = Number(totals.proteins_g) || 0;
+        const fats = Number(totals.fats_g) || 0;
+        const carbs = Number(totals.carbs_g) || 0;
+
+        const proteinKcal = proteins * 4;
+        const fatKcal = fats * 9;
+        const carbKcal = carbs * 4;
+        const totalMacroKcal = proteinKcal + fatKcal + carbKcal;
+
+        const parts = [
+            {
+                progressId: "#proteinCaloriesProgress",
+                labelId: "#proteinCaloriesLabel",
+                kcal: proteinKcal,
+            },
+            {
+                progressId: "#fatCaloriesProgress",
+                labelId: "#fatCaloriesLabel",
+                kcal: fatKcal,
+            },
+            {
+                progressId: "#carbCaloriesProgress",
+                labelId: "#carbCaloriesLabel",
+                kcal: carbKcal,
+            },
+        ];
+
+        parts.forEach(function (part) {
+            const percent = totalMacroKcal > 0
+                ? (part.kcal / totalMacroKcal) * 100
+                : 0;
+
+            $(part.progressId)
+                .css("width", percent + "%")
+                .attr("aria-valuenow", percent.toFixed(1));
+
+            $(part.labelId).text(
+                part.kcal.toFixed(1) + " kcal (" + percent.toFixed(1) + "%)"
+            );
+        });
+
+        const displayedTotal = Number(totals.estimated_kcal);
+        $("#macroCaloriesTotal").text(
+            (Number.isFinite(displayedTotal) ? displayedTotal : totalMacroKcal).toFixed(1)
+            + " kcal"
+        );
+    }
+
     // Рендериране на резултата в JSON панела и Bootstrap таблицата
     function renderAnalysisResult(data) {
         latestJsonData = data;
@@ -132,6 +181,7 @@ $(function () {
             .removeClass("d-none");
 
         const totals = data.totals || {};
+        updateMacroCaloriesProgress(totals);
         $("#totalGrams, #footGrams").text(Number(totals.estimated_grams || 0).toFixed(1));
         $("#totalProteins, #footProteins").text(Number(totals.proteins_g || 0).toFixed(1));
         $("#totalFats, #footFats").text(Number(totals.fats_g || 0).toFixed(1));
