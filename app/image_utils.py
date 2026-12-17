@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Tuple
 from PIL import Image, UnidentifiedImageError
 
+import hashlib
+
 
 class ImageValidationError(ValueError):
     """Грешка при невалидно, празно или твърде голямо изображение."""
@@ -30,6 +32,7 @@ class PreparedImage:
     width: int
     height: int
     size_bytes: int
+    sha256: str
 
 
 def validate_and_prepare_image(
@@ -94,4 +97,5 @@ def validate_and_prepare_image(
         width=width,
         height=height,
         size_bytes=len(final_bytes),
+        sha256=hashlib.sha256(raw_bytes).hexdigest(),
     )

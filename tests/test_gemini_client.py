@@ -91,3 +91,43 @@ def test_missing_api_key_raises_error(sample_png_bytes: bytes):
     with pytest.raises(GeminiServiceError) as exc_info:
         client.analyze_image_sync(prepared)
     assert exc_info.value.status_code == 500
+
+
+def test_sync_client_caches_by_image_hash_and_model(
+    test_settings: AppConfig,
+    sample_png_bytes: bytes,
+):
+    captured_urls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(
+            200,
+            json=_build_gemini_envelope(SAMPLE_MODEL_JSON),
+        )
+
+    client = GeminiNutritionClient(
+        test_settings,
+        sync_transport=httpx.MockTransport(handler),
+    )
+    prepared = validate_and_prepare_image(sample_png_bytes)
+
+    first = client.analyze_image_sync(
+        prepared,
+        model_name="gemini-3.5-flash-lite",
+    )
+    repeated = client.analyze_image_sync(
+        prepared,
+        model_name="gemini-3.5-flash-lite",
+    )
+    other_model = client.analyze_image_sync(
+        prepared,
+        model_name="gemini-3.8-flash",
+    )
+
+    assert len(captured_urls) == 2
+    assert "models/gemini-3.5-flash-lite:generateContent" in captured_urls[0]
+    assert "models/gemini-3.8-flash:generateContent" in captured_urls[1]
+
+    assert first.to_dict() == repeated.to_dict()
+    assert other_model.model_used == "gemini-3.8-flash"
