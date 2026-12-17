@@ -5,6 +5,8 @@ import pytest
 from app.image_utils import ImageValidationError, validate_and_prepare_image
 from tests.conftest import make_test_image_bytes
 
+import hashlib
+
 
 def test_valid_png_and_jpeg_images(sample_png_bytes, sample_jpeg_bytes):
     prep_png = validate_and_prepare_image(sample_png_bytes)
@@ -43,3 +45,9 @@ def test_large_image_is_automatically_downscaled():
     prep = validate_and_prepare_image(huge_png, max_dimension=1000)
     assert prep.width <= 1000
     assert prep.height <= 1000
+
+
+def test_prepared_image_sha256_matches_uploaded_bytes(sample_png_bytes):
+    prepared = validate_and_prepare_image(sample_png_bytes)
+
+    assert prepared.sha256 == hashlib.sha256(sample_png_bytes).hexdigest()

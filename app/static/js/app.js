@@ -8,6 +8,17 @@ $(function () {
     let latestJsonData = null;
     let selectedSampleBlob = null;
 
+    const allergenBadgeClasses = {
+        "глутен": "bg-warning-subtle text-warning-emphasis border-warning-subtle",
+        "яйца": "bg-info-subtle text-info-emphasis border-info-subtle",
+        "млечни продукти": "bg-primary-subtle text-primary-emphasis border-primary-subtle",
+        "фъстъци": "bg-danger-subtle text-danger-emphasis border-danger-subtle",
+        "ядки": "bg-danger-subtle text-danger-emphasis border-danger-subtle",
+        "соя": "bg-success-subtle text-success-emphasis border-success-subtle",
+        "риба": "bg-info-subtle text-info-emphasis border-info-subtle",
+        "сусам": "bg-warning-subtle text-warning-emphasis border-warning-subtle"
+    };
+
     function showError(message) {
         $("#alertMessage").text(message);
         $("#alertContainer").removeClass("d-none");
@@ -106,6 +117,55 @@ $(function () {
             });
     });
 
+    function updateMacroCaloriesProgress(totals) {
+        const proteins = Number(totals.proteins_g) || 0;
+        const fats = Number(totals.fats_g) || 0;
+        const carbs = Number(totals.carbs_g) || 0;
+
+        const proteinKcal = proteins * 4;
+        const fatKcal = fats * 9;
+        const carbKcal = carbs * 4;
+        const totalMacroKcal = proteinKcal + fatKcal + carbKcal;
+
+        const parts = [
+            {
+                progressId: "#proteinCaloriesProgress",
+                labelId: "#proteinCaloriesLabel",
+                kcal: proteinKcal,
+            },
+            {
+                progressId: "#fatCaloriesProgress",
+                labelId: "#fatCaloriesLabel",
+                kcal: fatKcal,
+            },
+            {
+                progressId: "#carbCaloriesProgress",
+                labelId: "#carbCaloriesLabel",
+                kcal: carbKcal,
+            },
+        ];
+
+        parts.forEach(function (part) {
+            const percent = totalMacroKcal > 0
+                ? (part.kcal / totalMacroKcal) * 100
+                : 0;
+
+            $(part.progressId)
+                .css("width", percent + "%")
+                .attr("aria-valuenow", percent.toFixed(1));
+
+            $(part.labelId).text(
+                part.kcal.toFixed(1) + " kcal (" + percent.toFixed(1) + "%)"
+            );
+        });
+
+        const displayedTotal = Number(totals.estimated_kcal);
+        $("#macroCaloriesTotal").text(
+            (Number.isFinite(displayedTotal) ? displayedTotal : totalMacroKcal).toFixed(1)
+            + " kcal"
+        );
+    }
+
     // Рендериране на резултата в JSON панела и Bootstrap таблицата
     function renderAnalysisResult(data) {
         latestJsonData = data;
@@ -121,6 +181,7 @@ $(function () {
             .removeClass("d-none");
 
         const totals = data.totals || {};
+        updateMacroCaloriesProgress(totals);
         $("#totalGrams, #footGrams").text(Number(totals.estimated_grams || 0).toFixed(1));
         $("#totalProteins, #footProteins").text(Number(totals.proteins_g || 0).toFixed(1));
         $("#totalFats, #footFats").text(Number(totals.fats_g || 0).toFixed(1));
@@ -137,7 +198,40 @@ $(function () {
         } else {
             $.each(ingredients, function (_idx, item) {
                 const $row = $("<tr>");
-                $row.append($("<td>").addClass("fw-semibold").text(item.name));
+                const $ingredientCell = $("<td>").addClass("fw-semibold");
+                $ingredientCell.append($("<div>").text(item.name));
+
+                const allergens = Array.isArray(item.allergens)
+                    ? item.allergens
+                        .filter(function (allergen) {
+                            return typeof allergen === "string";
+                        })
+                        .map(function (allergen) {
+                            return allergen.trim();
+                        })
+                        .filter(Boolean)
+                    : [];
+
+                if (allergens.length > 0) {
+                    const $badges = $("<div>").addClass("d-flex flex-wrap gap-1 mt-1");
+
+                    allergens.forEach(function (allergen) {
+                        const colorClasses =
+                            allergenBadgeClasses[allergen.toLocaleLowerCase("bg-BG")] ||
+                            "bg-secondary-subtle text-secondary-emphasis border-secondary-subtitle";
+
+                        const $badge = $("<span>")
+                            .addClass("badge rounded-pill border " + colorClasses)
+                            .text(allergen);
+
+                        $badges.append($badge);
+                    });
+
+                    $ingredientCell.append($badges);
+                }
+
+                $row.append($ingredientCell);
+
                 $row.append($("<td>").addClass("text-end").text(Number(item.estimated_grams).toFixed(1)));
                 $row.append($("<td>").addClass("text-end text-primary").text(Number(item.proteins_g).toFixed(1)));
                 $row.append($("<td>").addClass("text-end text-warning-emphasis").text(Number(item.fats_g).toFixed(1)));
