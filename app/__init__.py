@@ -18,6 +18,7 @@ def create_app(
     """Създава и конфигурира Flask инстанцията (Application Factory Pattern)."""
     app_settings = settings or AppConfig()
     app = Flask(__name__)
+    app.json.ensure_ascii = False
     app.config["SECRET_KEY"] = app_settings.secret_key
     app.config["TESTING"] = app_settings.testing
     app.config["MAX_CONTENT_LENGTH"] = app_settings.max_upload_bytes + (512 * 1024)

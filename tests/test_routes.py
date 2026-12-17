@@ -5,10 +5,13 @@
 import io
 import httpx
 
-from app import create_app
+from app import create_app, gemini_client
 from app.config import AppConfig
 from app.gemini_client import GeminiNutritionClient
 from tests.conftest import SAMPLE_MODEL_JSON
+
+import asyncio
+import json
 
 
 def _make_mocked_app(status_code: int = 200):
@@ -113,3 +116,65 @@ def test_post_analyze_upstream_failure_returns_502(sample_png_bytes: bytes):
         )
         assert resp.status_code == 502
         assert "Upstream error" in resp.get_json()["error"]
+
+
+def test_post_compare_models_returns_two_results_and_average(
+        sample_png_bytes: bytes,
+):
+    settings = AppConfig(gemini_api_key="MOCK_KEY", testing=True)
+    called_models = []
+
+    async def async_handler(request: httpx.Request) -> httpx.Response:
+        model_name = str(request.url).split("/models/")[1].split(":")[0]
+        called_models.append(model_name)
+
+        envelope = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [{"text": SAMPLE_MODEL_JSON}],
+                    }
+                }
+            ]
+        }
+        return httpx.Response(200, json=envelope)
+
+    gemini_client = GeminiNutritionClient(
+        settings,
+        async_transport=httpx.MockTransport(async_handler),
+    )
+    app = create_app(settings=settings, gemini_client=gemini_client)
+
+    with app.test_client() as client:
+        response = client.post(
+            "/api/compare-models",
+            data={
+                "image": (io.BytesIO(sample_png_bytes), "meal.png"),
+                "model_a": "gemini-3.5-flash-lite",
+                "model_b": "gemini-3.8-flash",
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert response.status_code == 200
+
+    body = response.get_json()
+    assert body["status"] == "ok"
+    assert body["duration_seconds"] >= 0
+
+    assert set(called_models) == {
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+    }
+
+    assert len(body["results"]) == 2
+    assert all(item["nutrition"] is not None for item in body["results"])
+    assert all(item["error"] is None for item in body["results"])
+
+    kcal_values = [
+        item["nutrition"]["totals"]["estimated_kcal"]
+        for item in body["results"]
+    ]
+    expected_average = round(sum(kcal_values) / 2, 1)
+
+    assert body["average_total_estimated_kcal"] == expected_average
