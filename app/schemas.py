@@ -5,7 +5,7 @@
 from __future__ import annotations
 import json
 import re
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 
@@ -22,6 +22,7 @@ class IngredientNutrition:
     proteins_g: float
     fats_g: float
     carbs_g: float
+    allergens: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -30,6 +31,7 @@ class IngredientNutrition:
             "proteins_g": round(self.proteins_g, 1),
             "fats_g": round(self.fats_g, 1),
             "carbs_g": round(self.carbs_g, 1),
+            "allergens": list(self.allergens),
         }
 
 
@@ -86,6 +88,36 @@ def strip_markdown_fences(raw_text: str) -> str:
     if not cleaned:
         raise SchemaValidationError("Празен отговор от езиковия модел.")
     return cleaned
+
+
+def _parse_allergens(value: Any, field_name: str) -> List[str]:
+    """Проверява и нормализира списък с имена на потенциални алергени."""
+    if not isinstance(value, list):
+        raise SchemaValidationError(
+            f"Полето '{field_name}' трябва да бъде списък от текстови стойности."
+        )
+
+    normalized: List[str] = []
+    seen = set()
+
+    for index, allergen in enumerate(value):
+        if not isinstance(allergen, str):
+            raise SchemaValidationError(
+                f"Елемент #{index} в '{field_name}' трябва да бъде текст."
+            )
+
+        label = allergen.strip()
+        if not label:
+            raise SchemaValidationError(
+                f"Елемент #{index} в '{field_name}' не може да бъде празен."
+            )
+
+        key = label.casefold()
+        if key not in seen:
+            normalized.append(label)
+            seen.add(key)
+
+    return normalized
 
 
 def _to_non_negative_float(value: Any, field_name: str) -> float:
@@ -161,6 +193,10 @@ def parse_nutrition_response(
         carbs_g = _to_non_negative_float(
             item.get("carbs_g"), f"ingredients[{idx}].carbs_g"
         )
+        allergens = _parse_allergens(
+            item.get("allergens", []),
+            f"ingredients[{idx}].allergens",
+        )
 
         parsed_ingredients.append(
             IngredientNutrition(
@@ -169,6 +205,7 @@ def parse_nutrition_response(
                 proteins_g=proteins_g,
                 fats_g=fats_g,
                 carbs_g=carbs_g,
+                allergens=allergens,
             )
         )
 

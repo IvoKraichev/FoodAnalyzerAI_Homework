@@ -75,6 +75,7 @@ def test_post_analyze_sync_returns_expected_json(sample_png_bytes: bytes):
             "proteins_g",
             "fats_g",
             "carbs_g",
+            "allergens",
         }
 
 
