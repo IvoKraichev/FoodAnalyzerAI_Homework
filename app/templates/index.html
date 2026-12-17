@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FoodAnalyzerAI — Хранителен ИИ анализатор | ФМИ, ПУ</title>
+    <!-- Bootstrap 5.3 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <!-- Custom Styles -->
+    <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light d-flex flex-column min-vh-100">
+
+<!-- Академичен навигационен бар с официални лога на ПУ и ФМИ -->
+<nav class="navbar navbar-expand-lg navbar-dark academic-navbar shadow-sm py-2">
+    <div class="container">
+        <a class="navbar-brand d-flex align-items-center gap-3" href="/">
+            <img src="{{ url_for('static', filename='img/pu_logo.png') }}" alt="Лого на ПУ" class="brand-logo">
+            <img src="{{ url_for('static', filename='img/fmi_logo.png') }}" alt="Лого на ФМИ" class="brand-logo">
+            <div>
+                <div class="fw-bold fs-5 lh-sm">FoodAnalyzerAI</div>
+                <div class="small text-white-50 lh-sm">ИД „Интеграция на ИИ в апликации“ · ФМИ, ПУ „Паисий Хилендарски“</div>
+            </div>
+        </a>
+        <div class="ms-auto text-end d-none d-md-block text-light small">
+            <div class="fw-semibold">гл. ас. д-р Георги Пашев</div>
+            <a href="http://gpashev.com" target="_blank" rel="noopener" class="text-info text-decoration-none">
+                <i class="bi bi-globe2 me-1"></i>http://gpashev.com
+            </a>
+        </div>
+    </div>
+</nav>
+
+<!-- Основно съдържание -->
+<main class="container my-4 flex-grow-1">
+    <!-- Информационен банер -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm hero-banner">
+                <div class="card-body p-4 d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+                    <div>
+                        <span class="badge bg-primary-subtle text-primary-emphasis mb-2 px-3 py-1 rounded-pill">
+                            Google Gemini Multimodal Vision · Structured JSON
+                        </span>
+                        <h1 class="h3 fw-bold mb-1 text-dark">Интелигентен анализ на хранителни продукти по снимка</h1>
+                        <p class="text-secondary mb-0">
+                            Качете снимка на хранителни продукти или ястие. Моделът Gemini разпознава съставките и връща
+                            структуриран JSON обект с приблизителен грамаж, белтъци, мазнини и въглехидрати.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Зона за системни съобщения и грешки -->
+    <div id="alertContainer" class="mb-3 d-none">
+        <div class="alert alert-danger alert-dismissible fade show shadow-sm mb-0" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            <span id="alertMessage"></span>
+            <button type="button" class="btn-close" id="closeAlertBtn" aria-label="Затвори"></button>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Лява колона: Форма за качване и визуализация на снимката -->
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                    <h2 class="h5 mb-0 fw-bold text-dark">
+                        <i class="bi bi-camera-fill text-primary me-2"></i>1. Входно изображение и параметри
+                    </h2>
+                </div>
+                <div class="card-body p-4">
+                    <form id="analyzeForm" enctype="multipart/form-data">
+                        <!-- Зона за избор / провлачване на файл -->
+                        <div id="dropZone" class="upload-dropzone text-center p-4 mb-3 rounded-3">
+                            <i class="bi bi-cloud-arrow-up display-5 text-primary d-block mb-2"></i>
+                            <p class="fw-semibold mb-1">Провлачете снимка с хранителни продукти тук</p>
+                            <p class="text-muted small mb-3">или изберете файл (JPEG, PNG, WEBP до 10 MB)</p>
+                            <input type="file" id="imageInput" name="image" accept="image/jpeg,image/png,image/webp" class="form-control">
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <button type="button" id="loadSampleBtn" class="btn btn-outline-secondary btn-sm">
+                                <i class="bi bi-image me-1"></i>Зареди примерна снимка
+                            </button>
+                            <span id="fileInfoBadge" class="badge bg-light text-secondary border d-none"></span>
+                        </div>
+
+                        <!-- Преглед на избраната снимка -->
+                        <div id="previewWrapper" class="mb-3 text-center d-none">
+                            <img id="imagePreview" src="" alt="Преглед на хранителните продукти" class="img-fluid rounded-3 border shadow-sm preview-img">
+                        </div>
+
+                        <!-- Избор на Gemini модел -->
+                        <div class="mb-3">
+                            <label for="modelSelect" class="form-label fw-semibold small text-uppercase text-secondary">
+                                Gemini ИИ модел
+                            </label>
+                            <select id="modelSelect" name="model" class="form-select">
+                                {% for model in available_models %}
+                                <option value="{{ model }}" {% if model == default_model %}selected{% endif %}>
+                                    {{ model }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <!-- Избор на синхронен или асинхронен режим -->
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold small text-uppercase text-secondary d-block">
+                                Режим на Python бекенд заявката
+                            </label>
+                            <div class="btn-group w-100" role="group" aria-label="Режим на изпълнение">
+                                <input type="radio" class="btn-check" name="executionMode" id="modeSync" value="sync" checked>
+                                <label class="btn btn-outline-primary" for="modeSync">
+                                    <i class="bi bi-arrow-left-right me-1"></i>Синхронен (/api/analyze)
+                                </label>
+                                <input type="radio" class="btn-check" name="executionMode" id="modeAsync" value="async">
+                                <label class="btn btn-outline-primary" for="modeAsync">
+                                    <i class="bi bi-lightning-charge me-1"></i>Асинхронен (/api/analyze-async)
+                                </label>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="submitBtn" class="btn btn-primary btn-lg w-100 fw-semibold shadow-sm">
+                            <span id="submitBtnText"><i class="bi bi-magic me-2"></i>Анализирай хранителните продукти</span>
+                            <span id="submitSpinner" class="d-none">
+                                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                Изпълнява се Gemini Vision анализ...
+                            </span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Дясна колона: Структуриран JSON обект + Хранителна таблица -->
+        <div class="col-lg-7">
+            <!-- Панел за върнатия JSON обект (основно изискване на заданието) -->
+            <div class="card border-0 shadow-sm mb-4" id="jsonResultCard">
+                <div class="card-header bg-dark text-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-braces-asterisk text-info fs-5"></i>
+                        <h2 class="h6 mb-0 fw-bold">2. Върнат JSON обект със съставки и макронутриенти</h2>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" id="copyJsonBtn" class="btn btn-sm btn-outline-light" disabled>
+                            <i class="bi bi-clipboard me-1"></i>Копирай JSON
+                        </button>
+                        <button type="button" id="downloadJsonBtn" class="btn btn-sm btn-outline-info" disabled>
+                            <i class="bi bi-download me-1"></i>Изтегли .json
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0 bg-code">
+                    <pre id="jsonOutput" class="json-viewer m-0 p-3">{
+  "status": "Очаква се качване на снимка с хранителни продукти...",
+  "expected_schema": {
+    "ingredients": [
+      {
+        "name": "Име на съставка",
+        "estimated_grams": 0.0,
+        "proteins_g": 0.0,
+        "fats_g": 0.0,
+        "carbs_g": 0.0
+      }
+    ]
+  }
+}</pre>
+                </div>
+            </div>
+
+            <!-- Визуално обобщение и таблица на съставките -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                    <h2 class="h5 mb-0 fw-bold text-dark">
+                        <i class="bi bi-table text-success me-2"></i>3. Табличен преглед на макронутриентите
+                    </h2>
+                    <span id="metaModeBadge" class="badge bg-secondary-subtle text-secondary-emphasis d-none"></span>
+                </div>
+                <div class="card-body p-4">
+                    <div id="emptySummaryState" class="text-center text-muted py-4">
+                        <i class="bi bi-egg-fried display-6 d-block mb-2 text-secondary"></i>
+                        След анализа тук ще се визуализират обобщените стойности и таблицата по съставки.
+                    </div>
+
+                    <div id="nutritionSummaryContent" class="d-none">
+                        <h3 id="dishTitle" class="h5 fw-bold text-primary mb-3"></h3>
+
+                        <!-- Обобщени карти за общ грамаж, белтъци, мазнини и въглехидрати -->
+                        <div class="row g-2 mb-4">
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 rounded-3 bg-light border text-center">
+                                    <div class="small text-secondary">Общ грамаж</div>
+                                    <div class="fs-5 fw-bold text-dark"><span id="totalGrams">0</span> g</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 rounded-3 bg-primary-subtle border border-primary-subtle text-center">
+                                    <div class="small text-primary-emphasis">Белтъци</div>
+                                    <div class="fs-5 fw-bold text-primary-emphasis"><span id="totalProteins">0</span> g</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 rounded-3 bg-warning-subtle border border-warning-subtle text-center">
+                                    <div class="small text-warning-emphasis">Мазнини</div>
+                                    <div class="fs-5 fw-bold text-warning-emphasis"><span id="totalFats">0</span> g</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 rounded-3 bg-success-subtle border border-success-subtle text-center">
+                                    <div class="small text-success-emphasis">Въглехидрати</div>
+                                    <div class="fs-5 fw-bold text-success-emphasis"><span id="totalCarbs">0</span> g</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Таблица по съставки -->
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-2" id="ingredientsTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Съставка</th>
+                                        <th class="text-end">Грамаж (g)</th>
+                                        <th class="text-end">Белтъци (g)</th>
+                                        <th class="text-end">Мазнини (g)</th>
+                                        <th class="text-end">Въглехидрати (g)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ingredientsTableBody"></tbody>
+                                <tfoot class="table-group-divider fw-bold bg-light">
+                                    <tr>
+                                        <td>ОБЩО (<span id="totalKcal">0</span> kcal)</td>
+                                        <td class="text-end" id="footGrams">0.0</td>
+                                        <td class="text-end text-primary" id="footProteins">0.0</td>
+                                        <td class="text-end text-warning-emphasis" id="footFats">0.0</td>
+                                        <td class="text-end text-success" id="footCarbs">0.0</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                        <p id="analysisNotes" class="small text-muted mb-0 mt-2 fst-italic"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Академичен футър -->
+<footer class="bg-white border-top py-3 mt-4">
+    <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center small text-secondary gap-2">
+        <div>
+            © Пловдивски университет „Паисий Хилендарски“ · Факултет по математика и информатика · Катедра „Компютърна информатика“
+        </div>
+        <div>
+            гл. ас. д-р Георги Пашев · Контакти: <a href="http://gpashev.com" target="_blank" rel="noopener">http://gpashev.com</a>
+        </div>
+    </div>
+</footer>
+
+<!-- jQuery 3.7 + Bootstrap 5.3 Bundle JS -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
